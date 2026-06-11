@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Sales Analytics Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    :root {
+      --bg: #F0F4F8;
+      --surface: #FFFFFF;
+      --primary: #2563EB;
+      --primary-light: #EFF6FF;
+      --success: #16A34A;
+      --warning: #D97706;
+      --danger: #DC2626;
+      --text: #1F2937;
+      --muted: #6B7280;
+      --border: #E5E7EB;
+      --radius: 12px;
+      --shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+    /* ── Header ── */
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(37,99,235,.3);
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -.3px; }
+    header span { font-size: .85rem; opacity: .85; }
+    .year-select {
+      background: rgba(255,255,255,.15);
+      border: 1px solid rgba(255,255,255,.3);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: .9rem;
+      cursor: pointer;
+    }
+    .year-select option { color: var(--text); background: #fff; }
+
+    /* ── Layout ── */
+    .wrapper { max-width: 1440px; margin: 0 auto; padding: 24px 28px; }
+
+    /* ── KPI Cards ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      border-left: 4px solid var(--primary);
+      transition: transform .15s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-card.green  { border-color: var(--success); }
+    .kpi-card.orange { border-color: var(--warning); }
+    .kpi-card.red    { border-color: var(--danger); }
+    .kpi-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+    .kpi-value { font-size: 1.7rem; font-weight: 700; line-height: 1; }
+    .kpi-sub   { font-size: .78rem; color: var(--muted); margin-top: 4px; }
+
+    /* ── Section titles ── */
+    .section-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      margin: 28px 0 14px;
+      padding-left: 4px;
+      border-left: 3px solid var(--primary);
+      padding-left: 10px;
+    }
+
+    /* ── Chart grids ── */
+    .charts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+    .charts-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+    .chart-full { margin-bottom: 18px; }
+
+    @media (max-width: 900px) {
+      .charts-2, .charts-3 { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 18px 16px 10px;
+      box-shadow: var(--shadow);
+      min-height: 380px;
+    }
+    .chart-card.tall { min-height: 440px; }
+
+    /* ── Loading overlay ── */
+    #loading {
+      position: fixed; inset: 0;
+      background: rgba(240,244,248,.92);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 999;
+      gap: 14px;
+    }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 5px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { color: var(--muted); font-size: .95rem; }
+
+    /* ── Error banner ── */
+    #error-banner {
+      display: none;
+      background: #FEE2E2; border: 1px solid #FECACA;
+      color: #B91C1C; padding: 14px 20px;
+      border-radius: var(--radius); margin-bottom: 20px;
+      font-size: .9rem;
+    }
+
+    /* ── Footer ── */
+    footer { text-align: center; padding: 24px; font-size: .8rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- Loading screen -->
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Loading dashboard data…</p>
+</div>
+
+<!-- Header -->
+<header>
+  <div>
+    <h1>📊 Retail Sales Analytics Dashboard</h1>
+    <span>Powered by FastAPI · Plotly · Pandas</span>
+  </div>
+  <select class="year-select" id="yearSelect" onchange="changeYear(this.value)">
+    <option value="">All Years</option>
+    <option value="2022">2022</option>
+    <option value="2023">2023</option>
+    <option value="2024">2024</option>
+  </select>
+</header>
+
+<div class="wrapper">
+
+  <!-- Error banner -->
+  <div id="error-banner"></div>
+
+  <!-- KPI Cards -->
+  <div class="section-title">Key Performance Indicators</div>
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-value" id="kpi-revenue">—</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Total Profit</div><div class="kpi-value" id="kpi-profit">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Orders</div><div class="kpi-value" id="kpi-orders">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">Customers</div><div class="kpi-value" id="kpi-customers">—</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">Avg Order Value</div><div class="kpi-value" id="kpi-aov">—</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Profit Margin</div><div class="kpi-value" id="kpi-margin">—</div></div>
+    <div class="kpi-card"><div class="kpi-label">Units Sold</div><div class="kpi-value" id="kpi-units">—</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Return Rate</div><div class="kpi-value" id="kpi-return">—</div></div>
+  </div>
+
+  <!-- Revenue Trend (full width) -->
+  <div class="section-title">Revenue & Profit Trends</div>
+  <div class="chart-full chart-card tall">
+    <div id="chart-revenue-trend" style="height:420px;"></div>
+  </div>
+
+  <!-- YoY + Quarterly -->
+  <div class="charts-2">
+    <div class="chart-card tall"><div id="chart-yoy" style="height:400px;"></div></div>
+    <div class="chart-card tall"><div id="chart-quarterly" style="height:400px;"></div></div>
+  </div>
+
+  <!-- Category + Region -->
+  <div class="section-title">Category & Regional Analysis</div>
+  <div class="charts-2">
+    <div class="chart-card tall"><div id="chart-category" style="height:420px;"></div></div>
+    <div class="chart-card tall"><div id="chart-region-pie" style="height:420px;"></div></div>
+  </div>
+
+  <!-- Heatmap full width -->
+  <div class="chart-full chart-card">
+    <div id="chart-heatmap" style="height:360px;"></div>
+  </div>
+
+  <!-- Top Products + Payment -->
+  <div class="section-title">Products & Payments</div>
+  <div class="charts-2">
+    <div class="chart-card tall"><div id="chart-top-products" style="height:420px;"></div></div>
+    <div class="chart-card tall"><div id="chart-payment" style="height:420px;"></div></div>
+  </div>
+
+  <!-- Customers + Discount -->
+  <div class="section-title">Customers & Discounts</div>
+  <div class="charts-2">
+    <div class="chart-card tall"><div id="chart-segments" style="height:420px;"></div></div>
+    <div class="chart-card tall"><div id="chart-discount" style="height:420px;"></div></div>
+  </div>
+
+</div>
+
+<footer>Retail Sales Analytics Dashboard &nbsp;|&nbsp; Built with FastAPI, Pandas, Plotly &nbsp;|&nbsp; Portfolio Project 2025</footer>
+
+<script>
+  const BASE = '';
+  let currentYear = '';
+
+  function fmt(n, prefix='$') {
+    if (n >= 1e6) return prefix + (n/1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return prefix + (n/1e3).toFixed(1) + 'K';
+    return prefix + n.toLocaleString();
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error-banner');
+    el.style.display = 'block';
+    el.textContent = '⚠️  ' + msg;
+  }
+
+  async function fetchJSON(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText} — ${url}`);
+    return res.json();
+  }
+
+  function renderPlotly(divId, figData) {
+    try {
+      Plotly.newPlot(divId, figData.data, figData.layout, {
+        responsive: true,
+        displayModeBar: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: ['sendDataToCloud', 'lasso2d', 'select2d'],
+      });
+    } catch(e) {
+      console.error('Plotly error for', divId, e);
+    }
+  }
+
+  async function loadKPIs() {
+    const url = BASE + '/api/v1/kpi/overview';
+    const json = await fetchJSON(url);
+    const d = json.data;
+    document.getElementById('kpi-revenue').textContent   = fmt(d.total_revenue);
+    document.getElementById('kpi-profit').textContent    = fmt(d.total_profit);
+    document.getElementById('kpi-orders').textContent    = d.total_orders.toLocaleString();
+    document.getElementById('kpi-customers').textContent = d.total_customers.toLocaleString();
+    document.getElementById('kpi-aov').textContent       = fmt(d.avg_order_value);
+    document.getElementById('kpi-margin').textContent    = d.overall_profit_margin_pct.toFixed(1) + '%';
+    document.getElementById('kpi-units').textContent     = d.total_quantity_sold.toLocaleString();
+    document.getElementById('kpi-return').textContent    = d.return_rate_pct.toFixed(1) + '%';
+  }
+
+  async function loadCharts(year) {
+    const qs = year ? `?year=${year}` : '';
+    const json = await fetchJSON(BASE + '/api/v1/analytics/charts/all' + qs);
+    const c = json.data;
+    renderPlotly('chart-revenue-trend', c.revenue_trend);
+    renderPlotly('chart-yoy',           c.yoy_growth);
+    renderPlotly('chart-quarterly',     c.quarterly_comparison);
+    renderPlotly('chart-category',      c.category_revenue);
+    renderPlotly('chart-region-pie',    c.region_pie);
+    renderPlotly('chart-heatmap',       c.profit_margin_heatmap);
+    renderPlotly('chart-top-products',  c.top_products);
+    renderPlotly('chart-payment',       c.payment_methods);
+    renderPlotly('chart-segments',      c.customer_segments);
+    renderPlotly('chart-discount',      c.discount_impact);
+  }
+
+  async function init(year) {
+    document.getElementById('loading').style.display = 'flex';
+    try {
+      await Promise.all([loadKPIs(), loadCharts(year)]);
+    } catch(e) {
+      showError(e.message + ' — Make sure the FastAPI server is running and the database is seeded.');
+      console.error(e);
+    } finally {
+      document.getElementById('loading').style.display = 'none';
+    }
+  }
+
+  function changeYear(val) {
+    currentYear = val;
+    init(val);
+  }
+
+  // Boot
+  init('');
+</script>
+</body>
+</html>
